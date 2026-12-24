@@ -1,0 +1,77 @@
+import math
+
+from app.simulation.domain import Vehicle
+from app.simulation.network import build_network
+from app.simulation.signal_fsm import Signal
+
+
+class World:
+    def __init__(self, cfg, controller):
+        self.cfg = cfg
+        self.controller = controller
+        self.network = build_network(cfg)
+        self.signals = {junction_id: Signal() for junction_id in self.network.junctions}
+        self.finished = 0
+
+    def step(self, t, arrivals):
+        lanes = self.network.lanes
+        junctions = self.network.junctions
+
+        for vehicle_id, route in arrivals:
+            vehicle = Vehicle(id=vehicle_id, route=route, spawn_t=t)
+            lanes[route[0]].backlog.append(vehicle)
+
+        for lane in lanes.values():
+            while lane.backlog and lane.occupancy_count < lane.capacity:
+                vehicle = lane.backlog.popleft()
+                vehicle.ticks_on_lane = 0
+                lane.moving.append(vehicle)
+
+        for lane in lanes.values():
+            travel_ticks = math.ceil(lane.length_m / self.cfg.speed_mps)
+            remaining = []
+            for vehicle in lane.moving:
+                vehicle.ticks_on_lane += 1
+                if vehicle.ticks_on_lane >= travel_ticks:
+                    lane.queue.append(vehicle)
+                else:
+                    remaining.append(vehicle)
+            lane.moving = remaining
+
+        for junction_id, junction in junctions.items():
+            signal = self.signals[junction_id]
+            signal.step(self.controller.requested_phase(junction, signal, t))
+
+        for lane in lanes.values():
+            junction = junctions[lane.junction_id]
+            signal = self.signals[lane.junction_id]
+            is_green = signal.state == "GREEN" and lane.id in junction.phases[signal.phase]
+
+            if not is_green or not lane.queue:
+                lane.credit = 0.0
+                continue
+
+            lane.credit = min(1.0, lane.credit + self.cfg.saturation_vps)
+            if lane.credit < 1.0:
+                continue
+
+            head = lane.queue[0]
+            if head.route_index == len(head.route) - 1:
+                lane.queue.popleft()
+                self.finished += 1
+                lane.credit -= 1.0
+            else:
+                next_lane = lanes[head.route[head.route_index + 1]]
+                if next_lane.occupancy_count < next_lane.capacity:
+                    lane.queue.popleft()
+                    head.route_index += 1
+                    head.ticks_on_lane = 0
+                    next_lane.moving.append(head)
+                    lane.credit -= 1.0
+
+        for lane in lanes.values():
+            occupancy = lane.occupancy_count
+            if occupancy >= self.cfg.block_at * lane.capacity:
+                lane.blocked = True
+            elif occupancy < self.cfg.clear_at * lane.capacity:
+                lane.blocked = False
