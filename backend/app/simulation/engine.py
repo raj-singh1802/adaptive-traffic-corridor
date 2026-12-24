@@ -4,6 +4,7 @@ from app.simulation.domain import Vehicle
 from app.simulation.metrics import Metrics
 from app.simulation.network import build_network
 from app.simulation.signal_fsm import Signal
+from app.simulation.spawner import Spawner
 
 
 class World:
@@ -84,3 +85,17 @@ class World:
                 lane.blocked = False
 
         self.metrics.update(t, self.network)
+
+
+class DualWorldRunner:
+    def __init__(self, cfg, seed, controller_a, controller_b):
+        self.world_a = World(cfg, controller_a)
+        self.world_b = World(cfg, controller_b)
+        self.spawner = Spawner(cfg, seed)
+        self.tick = 0
+
+    def step(self):
+        arrivals = self.spawner.step(self.tick)
+        self.world_a.step(self.tick, arrivals)
+        self.world_b.step(self.tick, arrivals)
+        self.tick += 1
