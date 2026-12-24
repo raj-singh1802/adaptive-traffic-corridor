@@ -136,6 +136,12 @@ Gridlock: each tick build edges `L -> M` for every lane L that is full, has a qu
 
 `run_console.py`: arguments `--seed` (default 42), `--ticks` (default 3600). Runs one World with FixedTimer and a Spawner, prints `summary()` as JSON.
 
+Clarifications:
+- `World.summary()` returns the dict; the metrics and gridlock logic live in `metrics.py`. `World.events` is a list.
+- A lane is full when occupancy_count >= capacity. Count gridlock once per unbroken run of ticks with a cycle; reset when there is none.
+- The event lists one cycle's lane ids in edge order, starting from the lane that comes first in `network.lanes`. With several cycles, report only the first found in that order.
+- `test_safety.py` also has a second test: over 2000 ticks, any lane that loses a vehicle (compare vehicle ids in `moving` + `queue` before and after `step`) must be GREEN and in its junction's current phase.
+
 ### B8. Tests and expected values
 
 | Test file | Must assert |
