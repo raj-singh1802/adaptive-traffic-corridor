@@ -1,6 +1,7 @@
 import math
 
 from app.simulation.domain import Vehicle
+from app.simulation.metrics import Metrics
 from app.simulation.network import build_network
 from app.simulation.signal_fsm import Signal
 
@@ -12,6 +13,11 @@ class World:
         self.network = build_network(cfg)
         self.signals = {junction_id: Signal() for junction_id in self.network.junctions}
         self.finished = 0
+        self.events = []
+        self.metrics = Metrics(cfg, self.events)
+
+    def summary(self):
+        return self.metrics.summary(self.network, self.finished)
 
     def step(self, t, arrivals):
         lanes = self.network.lanes
@@ -20,6 +26,7 @@ class World:
         for vehicle_id, route in arrivals:
             vehicle = Vehicle(id=vehicle_id, route=route, spawn_t=t)
             lanes[route[0]].backlog.append(vehicle)
+        self.metrics.record_arrivals(len(arrivals))
 
         for lane in lanes.values():
             while lane.backlog and lane.occupancy_count < lane.capacity:
@@ -75,3 +82,5 @@ class World:
                 lane.blocked = True
             elif occupancy < self.cfg.clear_at * lane.capacity:
                 lane.blocked = False
+
+        self.metrics.update(t, self.network)

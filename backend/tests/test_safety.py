@@ -28,3 +28,29 @@ def test_green_lanes_belong_to_one_phase_and_no_lane_exceeds_capacity():
 
         for lane in world.network.lanes.values():
             assert lane.occupancy_count <= lane.capacity
+
+
+def test_any_lane_that_loses_a_vehicle_is_green_and_in_its_current_phase():
+    cfg = Config()
+    spawner = Spawner(cfg, seed=42)
+    world = World(cfg, FixedTimer(cfg))
+
+    for t in range(2000):
+        before = {}
+        for lane_id, lane in world.network.lanes.items():
+            before[lane_id] = {vehicle.id for vehicle in lane.moving} | {
+                vehicle.id for vehicle in lane.queue
+            }
+
+        arrivals = spawner.step(t)
+        world.step(t, arrivals)
+
+        for lane_id, lane in world.network.lanes.items():
+            after = {vehicle.id for vehicle in lane.moving} | {
+                vehicle.id for vehicle in lane.queue
+            }
+            if before[lane_id] - after:
+                signal = world.signals[lane.junction_id]
+                junction = world.network.junctions[lane.junction_id]
+                assert signal.state == "GREEN"
+                assert lane_id in junction.phases[signal.phase]
