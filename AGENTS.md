@@ -14,10 +14,13 @@ You are an implementer, not a designer. `Current plan/PROJECT_PLAN.md` and the c
 8. No commits, pushes or deletions unless asked.
 9. Never say something works unless you ran it. Show the command and its output.
 
+
+
+
 # Python environment (always apply)
 
 - Use the project virtual environment at `venv\` for all Python work; never use the system/global Python.
-- Run Python as `venv\Scripts\python.exe ...` and pip as `venv\Scripts\python.exe -m pip ...`.
+- - From the project root, run Python as `venv\Scripts\python.exe`; from `backend\`, as `..\venv\Scripts\python.exe`. Run pip as `-m pip` with the same path.
 - In PowerShell, activate with `& .\venv\Scripts\Activate.ps1` when an interactive session needs it.
 - Do not create another virtual environment or install Python packages outside `venv\`.
 
