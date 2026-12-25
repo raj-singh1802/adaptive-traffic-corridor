@@ -21,6 +21,7 @@ class Config:
     gridlock_after_s: int = 60
     fixed_greens: tuple[int, ...] = (30, 10, 30, 10)
     fixed_offsets: tuple[int, ...] = (0, 21, 42)
+    fixed_row_offsets: tuple[int, ...] = (0, 0, 0)
     decision_interval_s: int = 5
     min_green_s: int = 10
     max_green_s: int = 40
