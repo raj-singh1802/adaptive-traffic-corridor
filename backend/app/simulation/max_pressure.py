@@ -9,6 +9,7 @@ class MaxPressure:
     def __init__(self, cfg):
         self.cfg = cfg
         self.override = False
+        self.reasons = {}
 
     def attach(self, world):
         self.world = world
@@ -76,25 +77,31 @@ class MaxPressure:
         requests = self.preemption.requests(self.world, junction, t)
         if requests:
             self.override = True
+            self.reasons[junction.id] = "EMERGENCY"
             return requests[0]
         if signal.state != "GREEN":
             return current
         if signal.green_ticks < cfg.min_green_s:
+            self.reasons[junction.id] = "MIN_GREEN"
             return current
         others = [p for p in junction.phases if p != current and demand[p]]
         overdue = [p for p in others if t - self.waiting_since[(junction.id, p)] >= cfg.max_wait_s]
         if overdue:
+            self.reasons[junction.id] = "STARVATION"
             return min(overdue, key=lambda p: self.waiting_since[(junction.id, p)])
         if others and signal.green_ticks >= cfg.max_green_s:
+            self.reasons[junction.id] = "MAX_GREEN"
             return max(others, key=lambda p: self._pressure(junction, p))
         if t % cfg.decision_interval_s:
             return current
         candidates = [p for p in junction.phases if demand[p]]
         if not candidates:
+            self.reasons[junction.id] = "NO_DEMAND"
             return current
 
         def score(phase):
             margin = cfg.switch_margin if phase == current else 0.0
             return self._pressure(junction, phase) + margin, phase == current
 
+        self.reasons[junction.id] = "MAX_PRESSURE"
         return max(candidates, key=score)
