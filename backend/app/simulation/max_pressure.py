@@ -92,4 +92,9 @@ class MaxPressure:
         candidates = [p for p in junction.phases if demand[p]]
         if not candidates:
             return current
-        return max(candidates, key=lambda p: (self._pressure(junction, p), p == current))
+
+        def score(phase):
+            margin = cfg.switch_margin if phase == current else 0.0
+            return self._pressure(junction, phase) + margin, phase == current
+
+        return max(candidates, key=score)

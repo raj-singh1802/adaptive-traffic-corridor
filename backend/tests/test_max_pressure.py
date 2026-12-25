@@ -1,12 +1,15 @@
+from dataclasses import replace
+
 from app.core.config import Config
 from app.simulation.domain import Vehicle
 from app.simulation.engine import World
 from app.simulation.max_pressure import MaxPressure
 
 
-def _setup():
-    controller = MaxPressure(Config())
-    world = World(Config(), controller)
+def _setup(margin=0.0):
+    cfg = replace(Config(), switch_margin=margin)
+    controller = MaxPressure(cfg)
+    world = World(cfg, controller)
     return world, controller, world.network.junctions["J1"], world.signals["J1"]
 
 
@@ -45,7 +48,7 @@ def test_max_green_forces_a_switch():
     world, controller, junction, signal = _setup()
     _fill(world, "W1_J1_TL", 15)
     _fill(world, "N1_J1_TL", 1)
-    signal.elapsed = 39
+    signal.elapsed = 59
     assert controller.requested_phase(junction, signal, 41) == "NS_TL"
 
 
@@ -56,3 +59,13 @@ def test_tie_keeps_current_phase():
     signal.phase = "NS_TL"
     signal.elapsed = 9
     assert controller.requested_phase(junction, signal, 15) == "NS_TL"
+
+
+def test_switch_margin_keeps_current_phase_unless_clearly_beaten():
+    world, controller, junction, signal = _setup(margin=3.0)
+    _fill(world, "W1_J1_TL", 2)
+    _fill(world, "N1_J1_TL", 8)
+    signal.elapsed = 9
+    assert controller.requested_phase(junction, signal, 15) == "EW_TL"
+    _fill(world, "N1_J1_TL", 2)
+    assert controller.requested_phase(junction, signal, 20) == "NS_TL"

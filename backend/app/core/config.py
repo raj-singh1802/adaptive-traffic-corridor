@@ -24,8 +24,9 @@ class Config:
     fixed_row_offsets: tuple[int, ...] = (0, 0, 0)
     decision_interval_s: int = 5
     min_green_s: int = 10
-    max_green_s: int = 40
-    max_wait_s: int = 90
+    max_green_s: int = 60
+    max_wait_s: int = 120
     preempt_timeout_s: int = 60
     spillback_guard: bool = True
     rush_rate: float = 0.22
+    switch_margin: float = 10.0
