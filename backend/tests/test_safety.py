@@ -1,6 +1,7 @@
 from app.core.config import Config
 from app.simulation.engine import World
 from app.simulation.fixed_timer import FixedTimer
+from app.simulation.max_pressure import MaxPressure
 from app.simulation.spawner import Spawner
 
 
@@ -54,3 +55,23 @@ def test_any_lane_that_loses_a_vehicle_is_green_and_in_its_current_phase():
                 junction = world.network.junctions[lane.junction_id]
                 assert signal.state == "GREEN"
                 assert lane_id in junction.phases[signal.phase]
+
+
+def test_max_pressure_with_ambulances_only_discharges_on_green():
+    cfg = Config()
+    world = World(cfg, MaxPressure(cfg))
+    spawner = Spawner(cfg, seed=42)
+    route = ("W2_J4_TL", "J4_J5_TL", "J5_J6_TL")
+    for t in range(2000):
+        if t % 100 == 50:
+            world.add_ambulance(t, route)
+        before = {i: {v.id for v in lane.queue} | {v.id for v in lane.moving}
+                  for i, lane in world.network.lanes.items()}
+        world.step(t, spawner.step(t))
+        for lane_id, lane in world.network.lanes.items():
+            now = {v.id for v in lane.queue} | {v.id for v in lane.moving}
+            assert lane.occupancy_count <= lane.capacity
+            if before[lane_id] - now:
+                signal = world.signals[lane.junction_id]
+                assert signal.state == "GREEN"
+                assert lane_id in world.network.junctions[lane.junction_id].phases[signal.phase]
