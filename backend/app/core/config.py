@@ -21,3 +21,10 @@ class Config:
     gridlock_after_s: int = 60
     fixed_greens: tuple[int, ...] = (30, 10, 30, 10)
     fixed_offsets: tuple[int, ...] = (0, 21, 42)
+    decision_interval_s: int = 5
+    min_green_s: int = 10
+    max_green_s: int = 40
+    max_wait_s: int = 90
+    preempt_timeout_s: int = 60
+    spillback_guard: bool = True
+    rush_rate: float = 0.22

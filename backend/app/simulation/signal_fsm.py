@@ -8,7 +8,9 @@ class Signal:
     pending: str | None = None
     elapsed: int = -1
 
-    def step(self, requested):
+    def step(self, requested, override=False):
+        if override and self.state != "GREEN":
+            self.pending = requested
         if self.state == "GREEN":
             if requested != self.phase:
                 self.state = "YELLOW"

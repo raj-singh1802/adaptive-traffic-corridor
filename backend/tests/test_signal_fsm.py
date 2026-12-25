@@ -53,3 +53,13 @@ def test_requests_during_clearance_are_ignored():
     assert signal.state == "GREEN"
     assert signal.phase == "EW_R"
     assert signal.pending is None
+
+
+def test_override_replaces_the_pending_phase_during_clearance():
+    signal = Signal()
+    signal.step("EW_R")
+    signal.step("NS_TL", override=True)
+    for _ in range(4):
+        signal.step("NS_TL")
+    assert signal.state == "GREEN"
+    assert signal.phase == "NS_TL"
