@@ -16,6 +16,21 @@ class World:
         self.finished = 0
         self.events = []
         self.metrics = Metrics(cfg, self.events)
+        self.blocks = []
+        self.ambulance_delays = []
+        self._next_ambulance_id = -1
+        if hasattr(controller, "attach"):
+            controller.attach(self)
+
+    def block_junction(self, junction_id, side, until):
+        self.blocks.append((junction_id, side, until))
+
+    def add_ambulance(self, t, route):
+        vehicle = Vehicle(id=self._next_ambulance_id, route=route, spawn_t=t, type="ambulance")
+        self._next_ambulance_id -= 1
+        self.network.lanes[route[0]].backlog.append(vehicle)
+        self.metrics.record_arrivals(1)
+        return vehicle.id
 
     def summary(self):
         return self.metrics.summary(self.network, self.finished)
@@ -48,14 +63,17 @@ class World:
 
         for junction_id, junction in junctions.items():
             signal = self.signals[junction_id]
-            signal.step(self.controller.requested_phase(junction, signal, t))
+            requested = self.controller.requested_phase(junction, signal, t)
+            override = getattr(self.controller, "override", False)
+            signal.step(requested, override)
 
         for lane in lanes.values():
             junction = junctions[lane.junction_id]
             signal = self.signals[lane.junction_id]
             is_green = signal.state == "GREEN" and lane.id in junction.phases[signal.phase]
 
-            if not is_green or not lane.queue:
+            held = any(j == lane.junction_id and s == lane.side and t < until for j, s, until in self.blocks)
+            if not is_green or not lane.queue or held:
                 lane.credit = 0.0
                 continue
 
@@ -67,6 +85,9 @@ class World:
             if head.route_index == len(head.route) - 1:
                 lane.queue.popleft()
                 self.finished += 1
+                if head.type == "ambulance":
+                    free = sum(math.ceil(lanes[i].length_m / self.cfg.speed_mps) for i in head.route)
+                    self.ambulance_delays.append(t - head.spawn_t + 1 - free)
                 lane.credit -= 1.0
             else:
                 next_lane = lanes[head.route[head.route_index + 1]]
