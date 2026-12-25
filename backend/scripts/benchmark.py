@@ -11,7 +11,12 @@ from app.simulation.spawner import Spawner
 
 WARMUP, TOTAL, SEEDS = 300, 3900, range(1, 31)
 SCENARIOS = ("normal", "rush", "block", "ambulance")
-CONTROLLERS = ("fixed", "max_pressure", "no_guard")
+CONTROLLERS = ("fixed_start", "fixed_tuned", "max_pressure", "no_guard")
+# Found by scripts/tune_fixed.py on seeds 101-110: (greens, column offset, row offset).
+TUNED_PLANS = {
+    "normal": ((20, 10, 20, 10), 21, 21),
+    "rush": ((50, 10, 35, 10), 14, 19),
+}
 AMBULANCE_ROUTE = ("W2_J4_TL", "J4_J5_TL", "J5_J6_TL")
 
 
@@ -20,7 +25,11 @@ def run(job):
     cfg = Config()
     if name == "no_guard":
         cfg = replace(cfg, spillback_guard=False)
-    controller = FixedTimer(cfg) if name == "fixed" else MaxPressure(cfg)
+    if name == "fixed_tuned":
+        greens, dx, dy = TUNED_PLANS["rush" if scenario == "rush" else "normal"]
+        cfg = replace(cfg, fixed_greens=greens,
+                      fixed_offsets=(0, dx, 2 * dx), fixed_row_offsets=(0, dy, 2 * dy))
+    controller = FixedTimer(cfg) if name.startswith("fixed") else MaxPressure(cfg)
     world = World(cfg, controller)
     spawner = Spawner(cfg, seed, rush=(WARMUP, TOTAL) if scenario == "rush" else None)
     for t in range(TOTAL):
@@ -49,6 +58,10 @@ def main():
         "",
         "30 seeds, 300 s warm-up, 3600 s measured. Values are means per run.",
         "",
+        "- fixed_start: the untuned starting plan.",
+        "- fixed_tuned: plan from scripts/tune_fixed.py (one for rush hour, one for all other scenarios).",
+        "- max_pressure and no_guard: not tuned.",
+        "",
         "| Scenario | Controller | Mean delay (s) | Finished | Blocked lane-s | Gridlocks | Ambulance delay (s) |",
         "|---|---|---|---|---|---|---|",
     ]
@@ -64,10 +77,10 @@ def main():
                     f"| {scenario} | {name} | {mean['delay']:.2f} | {mean['finished']:.1f} | "
                     f"{mean['blocked']:.1f} | {mean['gridlock']:.2f} | {mean['ambulance']:.2f} |"
                 )
-            d = [a["delay"] - b["delay"] for a, b in zip(results["max_pressure"], results["fixed"])]
+            d = [a["delay"] - b["delay"] for a, b in zip(results["max_pressure"], results["fixed_tuned"])]
             half = 2.045 * statistics.stdev(d) / len(d) ** 0.5
             diffs.append(f"- {scenario}: {statistics.mean(d):+.2f} s +/- {half:.2f}")
-    lines += ["", "## Delay difference, max_pressure minus fixed (95% CI)", ""] + diffs
+    lines += ["", "## Delay difference, max_pressure minus fixed_tuned (95% CI)", ""] + diffs
     text = "\n".join(lines) + "\n"
     out = Path(__file__).resolve().parents[2] / "docs" / "benchmarks.md"
     out.parent.mkdir(exist_ok=True)
