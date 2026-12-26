@@ -29,7 +29,7 @@ import Instances, { UNIT_BOX, UNIT_FLAT, type Item } from "./Instances";
 const COLORS = { RED: "#ff2b2b", YELLOW: "#ffb300", GREEN: "#1fff7a", OFF: "#231f2b" };
 const NAMES = ["NORTH WEST", "NORTH", "NORTH EAST", "WEST", "HSR CORRIDOR", "EAST", "SOUTH WEST", "SOUTH", "SOUTH EAST"];
 const HEIGHT = 10;
-const OPPOSITE: Record<Side, Side> = { N: "S", S: "N", E: "W", W: "E" };
+const LAMPS = 12; // two faces of two three-lamp heads
 
 interface Approach {
   junction: string;
@@ -57,18 +57,11 @@ function frame(a: Approach) {
   return { at, heading, r: angleOf(heading.x, heading.z) };
 }
 
-/**
- * The gantry of the opposite approach stands right in front of the camera with its back to
- * it, so it is left out at the watched junction.
- */
-const hides = (a: Approach, focus: number, side: Side) => a.index === focus && a.side === OPPOSITE[side];
-
-function structure(focus: number, side: Side) {
+function structure() {
   const steel: Item[] = [];
   const housings: Item[] = [];
   const boards: Item[][] = NAMES.map(() => []);
   for (const a of APPROACHES) {
-    if (hides(a, focus, side)) continue;
     const { at, r } = frame(a);
     const middle = (MEDIAN_HALF + ROAD_HALF) / 2;
     for (const post of [0, ROAD_HALF + 1.2]) steel.push({ ...at(post), y: (HEIGHT + 3) / 2, sx: 0.7, sy: HEIGHT + 3, sz: 0.7 });
@@ -78,19 +71,20 @@ function structure(focus: number, side: Side) {
     }
     housings.push({ ...at(laneCentre(0)), y: HEIGHT, r, sx: 0.9, sy: 2, sz: 4.4 });
     housings.push({ ...at((laneCentre(1) + laneCentre(2)) / 2), y: HEIGHT, r, sx: 0.9, sy: 2.4, sz: 6.4 });
-    // board faces the driver, against the direction of travel
+    // one board on each face, so it reads from both sides
     boards[a.index].push({ ...at(middle + 1, JUNCTION_HALF + 2.5), y: HEIGHT + 4.4, r: r - Math.PI / 2 });
+    boards[a.index].push({ ...at(middle + 1, JUNCTION_HALF + 3.5), y: HEIGHT + 4.4, r: r + Math.PI / 2 });
   }
   return { steel, housings, boards };
 }
 
-export default function Gantries({ focus, side }: { focus: number; side: Side }) {
+export default function Gantries({ focus }: { focus: number }) {
   const signals = useSignals();
   const lenses = useRef<InstancedMesh>(null);
   const halos = useRef<InstancedMesh>(null);
   const pools = useRef<InstancedMesh>(null);
   const lights = useRef<(PointLight | null)[]>([]);
-  const items = useMemo(() => structure(focus, side), [focus, side]);
+  const items = useMemo(structure, []);
   const assets = useMemo(() => {
     const glow = glowTexture();
     const additive = { map: glow, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false };
@@ -109,7 +103,7 @@ export default function Gantries({ focus, side }: { focus: number; side: Side })
     };
   }, []);
 
-  // lens order per approach: right-turn (red, amber, green-arrow), then through (red, amber, green)
+  // per approach and face: right-turn (red, amber, green), then through (red, amber, green)
   useLayoutEffect(() => {
     const object = new Object3D();
     APPROACHES.forEach((a, i) => {
@@ -120,20 +114,25 @@ export default function Gantries({ focus, side }: { focus: number; side: Side })
       ];
       heads.forEach((head, h) => {
         [1, 0, -1].forEach((slot, lamp) => {
-          const index = i * 6 + h * 3 + lamp;
-          // red sits on the driver's right, nearest the median
-          const lateral = head.middle - slot * head.step;
-          const p = at(lateral, JUNCTION_HALF + 2.5);
-          object.position.set(p.x, HEIGHT, p.z);
-          object.rotation.set(0, 0, 0);
-          const scale = hides(a, focus, side) ? 0 : head.scale;
-          object.scale.setScalar(scale);
-          object.updateMatrix();
-          lenses.current!.setMatrixAt(index, object.matrix);
-          object.position.set(p.x - heading.x * 0.9, HEIGHT, p.z - heading.z * 0.9);
-          object.rotation.set(0, r - Math.PI / 2, 0);
-          object.updateMatrix();
-          halos.current!.setMatrixAt(index, object.matrix);
+          // face 0 looks at the approaching drivers, face 1 is the back
+          [0, 1].forEach((face) => {
+            const index = i * LAMPS + face * 6 + h * 3 + lamp;
+            const out = face === 0 ? -1 : 1;
+            // red stays on the viewer's right on both faces
+            const lateral = head.middle + out * slot * head.step;
+            const p = at(lateral, JUNCTION_HALF + 3 + out * 0.5);
+            object.position.set(p.x, HEIGHT, p.z);
+            object.rotation.set(0, r, 0);
+            // flattened, so the two faces do not poke through each other
+            object.scale.set(head.scale * 0.4, head.scale, head.scale);
+            object.updateMatrix();
+            lenses.current!.setMatrixAt(index, object.matrix);
+            object.position.set(p.x + heading.x * out * 0.5, HEIGHT, p.z + heading.z * out * 0.5);
+            object.rotation.set(0, r + (out * Math.PI) / 2, 0);
+            object.scale.setScalar(head.scale);
+            object.updateMatrix();
+            halos.current!.setMatrixAt(index, object.matrix);
+          });
         });
         const stop = offsetPoint(
           junctionCentre(Math.floor(a.index / 3), a.index % 3), heading, -JUNCTION_HALF, head.middle,
@@ -146,7 +145,7 @@ export default function Gantries({ focus, side }: { focus: number; side: Side })
       });
     });
     [lenses, halos, pools].forEach((mesh) => (mesh.current!.instanceMatrix.needsUpdate = true));
-  }, [focus, side]);
+  }, []);
 
   useLayoutEffect(() => {
     const states = new Map<string, JunctionState>(signals?.map((j) => [j.id, j]));
@@ -158,10 +157,12 @@ export default function Gantries({ focus, side }: { focus: number; side: Side })
         const active = signal === "GREEN" ? 2 : signal === "YELLOW" ? 1 : 0;
         const value = [COLORS.RED, COLORS.YELLOW, COLORS.GREEN][active];
         for (let lamp = 0; lamp < 3; lamp++) {
-          const index = i * 6 + h * 3 + lamp;
-          lenses.current!.setColorAt(index, color.set(lamp === active ? value : COLORS.OFF));
-          // additive blending: black is invisible
-          halos.current!.setColorAt(index, color.set(lamp === active ? value : "#000000"));
+          for (const face of [0, 1]) {
+            const index = i * LAMPS + face * 6 + h * 3 + lamp;
+            lenses.current!.setColorAt(index, color.set(lamp === active ? value : COLORS.OFF));
+            // additive blending: black is invisible
+            halos.current!.setColorAt(index, color.set(lamp === active ? value : "#000000"));
+          }
         }
         pools.current!.setColorAt(i * 2 + h, color.set(value));
       });
@@ -192,8 +193,8 @@ export default function Gantries({ focus, side }: { focus: number; side: Side })
       {items.boards.map((list, i) => (
         <Instances key={`${i}-${list.length}`} items={list} geometry={assets.board} material={assets.boards[i]} />
       ))}
-      <instancedMesh ref={lenses} args={[assets.lens, assets.lit, count * 6]} frustumCulled={false} />
-      <instancedMesh ref={halos} args={[assets.halo, assets.halos, count * 6]} frustumCulled={false} />
+      <instancedMesh ref={lenses} args={[assets.lens, assets.lit, count * LAMPS]} frustumCulled={false} />
+      <instancedMesh ref={halos} args={[assets.halo, assets.halos, count * LAMPS]} frustumCulled={false} />
       <instancedMesh ref={pools} args={[UNIT_FLAT, assets.pools, count * 2]} frustumCulled={false} />
       {[0, 1, 2, 3].map((i) => (
         <pointLight key={i} ref={(light) => void (lights.current[i] = light)} intensity={160} distance={34} decay={1.6} />

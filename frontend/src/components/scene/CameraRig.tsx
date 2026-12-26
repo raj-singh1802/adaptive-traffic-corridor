@@ -23,11 +23,11 @@ export default function CameraRig({ view }: { view: View }) {
   useEffect(() => {
     const centre = junctionCentre(Math.floor(view.junction / 3), view.junction % 3);
     const heading = HEADING[view.side];
-    const eye = offsetPoint(centre, heading, -JUNCTION_HALF - 38, 6);
+    const eye = offsetPoint(centre, heading, -JUNCTION_HALF - 42, 6);
     const look = offsetPoint(centre, heading, 8, 4);
     const g = goal.current;
-    g.position.set(eye.x, 13, eye.z);
-    g.target.set(look.x, 4.5, look.z);
+    g.position.set(eye.x, 23, eye.z);
+    g.target.set(look.x, 4, look.z);
     g.flying = true;
   }, [view]);
 

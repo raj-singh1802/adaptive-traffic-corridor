@@ -22,7 +22,7 @@ export default function TrafficScene({ network, view }: { network: Network; view
       <Sky />
       <Roads />
       <Cityscape />
-      <Gantries focus={view.junction} side={view.side} />
+      <Gantries focus={view.junction} />
       <SpillbackOverlay network={network} lanes={lanes} />
       <Vehicles lanes={lanes} />
       <CameraRig view={view} />
