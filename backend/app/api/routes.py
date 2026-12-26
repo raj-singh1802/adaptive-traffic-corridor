@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import select
 
 from app.db.models import Event, TickMetric
-from app.schemas.messages import Ambulance, BlockJunction, Reset, RushHour
+from app.schemas.messages import Ambulance, BlockJunction, Reset, RushHour, Speed
 
 # Every handler is "async def" on purpose: it then runs on the event loop, between ticks,
 # and never at the same time as a simulation step.
@@ -53,9 +53,17 @@ async def reset(request: Request, body: Reset):
     return service.status()
 
 
+@router.post("/api/sim/speed", status_code=202)
+async def speed(request: Request, body: Speed):
+    service = _service(request)
+    service.speed = body.speed
+    service.publish()
+    return service.status()
+
+
 @router.post("/api/chaos/rush-hour", status_code=202)
 async def rush_hour(request: Request, body: RushHour):
-    return _command(request, "rush_hour", body.duration_s)
+    return _command(request, "rush_hour", body.duration_s, body.direction)
 
 
 @router.post("/api/chaos/block-junction", status_code=202)

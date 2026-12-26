@@ -21,8 +21,9 @@ _ENTRIES = (
 
 
 class Spawner:
-    def __init__(self, cfg, seed, rush=None):
+    def __init__(self, cfg, seed, rush=None, rush_side="W"):
         self.rush = rush
+        self.rush_side = rush_side
         self.cfg = cfg
         self.rng = random.Random(seed)
         self.next_id = 1
@@ -74,7 +75,7 @@ class Spawner:
         for entry, row, col, heading in _ENTRIES:
             u = self.rng.random()
             rate = self.cfg.arrival_rate
-            if self.rush and entry.startswith("W") and self.rush[0] <= t < self.rush[1]:
+            if self.rush and entry.startswith(self.rush_side) and self.rush[0] <= t < self.rush[1]:
                 rate = self.cfg.rush_rate
             if u < rate:
                 route = self._draw_route(entry, row, col, heading)

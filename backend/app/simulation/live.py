@@ -28,6 +28,7 @@ class LiveSimulation:
         }
         self.plan = "normal"
         self.rush_until = 0
+        self.rush_direction = "EB"
         self.block = None
         self._seen_events = {name: 0 for name in WORLDS}
         self.new_events = []
@@ -38,7 +39,9 @@ class LiveSimulation:
             self.worlds["fixed"].controller = FixedTimer(fixed_config(self.cfg, name))
 
     def step(self):
-        self._use_plan("rush" if self.tick < self.rush_until else "normal")
+        # The fixed timer's rush plan was tuned for eastbound traffic only.
+        eastbound_rush = self.tick < self.rush_until and self.rush_direction == "EB"
+        self._use_plan("rush" if eastbound_rush else "normal")
         arrivals = self.spawner.step(self.tick)
         for name, world in self.worlds.items():
             world.step(self.tick, arrivals)
@@ -50,10 +53,12 @@ class LiveSimulation:
     def _record(self, kind, payload):
         self.new_events.append((self.tick, kind, payload))
 
-    def rush_hour(self, duration_s):
+    def rush_hour(self, duration_s, direction="EB"):
         self.rush_until = self.tick + duration_s
+        self.rush_direction = direction
         self.spawner.rush = (self.tick, self.rush_until)
-        self._record("RUSH_HOUR", {"direction": "EB", "duration_s": duration_s})
+        self.spawner.rush_side = SIDE_OF_DIRECTION[direction]
+        self._record("RUSH_HOUR", {"direction": direction, "duration_s": duration_s})
 
     def block_junction(self, junction_id, direction, duration_s):
         if junction_id not in self.worlds["adaptive"].network.junctions:
@@ -144,6 +149,7 @@ class LiveSimulation:
             "metrics": self.metrics(),
             "events": {
                 "rush_hour_s_left": max(self.rush_until - self.tick, 0),
+                "rush_hour_direction": self.rush_direction,
                 "block": None if self.block is None or self.block[2] <= self.tick else {
                     "junction_id": self.block[0], "direction": self.block[1], "s_left": self.block[2] - self.tick},
             },

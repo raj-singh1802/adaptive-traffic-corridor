@@ -20,6 +20,7 @@ class SimulationService:
         self.cfg = Config()
         self.sim = LiveSimulation(self.cfg, settings.seed)
         self.running = False
+        self.speed = settings.sim_speed
         self.clients = {name: set() for name in WORLDS}
         self.tasks = []
         self._new_run()
@@ -40,7 +41,7 @@ class SimulationService:
 
     async def _tick_loop(self):
         while True:
-            await asyncio.sleep(1.0 / self.settings.sim_speed)
+            await asyncio.sleep(1.0 / self.speed)
             if self.running:
                 try:
                     self.tick()
@@ -84,7 +85,8 @@ class SimulationService:
         return {"run_id": str(self.run_id), "tick": self.sim.tick, "seed": self.sim.seed, "running": self.running}
 
     def message(self, world):
-        return {**self.sim.snapshot(world), "run_id": str(self.run_id), "running": self.running}
+        return {**self.sim.snapshot(world), "run_id": str(self.run_id),
+                "running": self.running, "speed": self.speed}
 
     def publish(self):
         for world, queues in self.clients.items():
