@@ -82,17 +82,17 @@ adaptive-traffic-corridor/
 │   ├── scripts/benchmark.py        # headless multi-seed runs
 │   └── tests/
 ├── frontend/
-│   ├── Dockerfile
-│   ├── package.json
+│   ├── Dockerfile                  # Phase 5
+│   ├── package.json, tsconfig.json, vite.config.ts, index.html
 │   └── src/
-│       ├── App.tsx, main.tsx
+│       ├── App.tsx, main.tsx, api.ts, styles.css
 │       ├── types/simulation.ts
 │       ├── hooks/useTrafficSocket.ts
 │       ├── store/simStore.ts
-│       ├── utils/coordinates.ts
+│       ├── utils/{coordinates,layout,motion,textures}.ts and tests
 │       └── components/
-│           ├── scene/{TrafficScene,Roads,SignalPole,Vehicles,Ambulance,SpillbackOverlay}.tsx
-│           └── hud/{ControlPanel,MetricsPanel,ModeToggle,DecisionLog}.tsx
+│           ├── scene/{TrafficScene,CameraRig,Sky,Roads,Cityscape,Gantries,Vehicles,vehicleModels,SpillbackOverlay,Instances,Stats}
+│           └── hud/{Panel,GridRadar}.tsx
 └── docs/{benchmarks.md, interview-notes.md}
 ```
 
@@ -146,7 +146,7 @@ flowchart LR
 ```
 
 Rules:
-- Only the runner changes simulation state. API calls add commands to a queue that is applied at the start of the next tick, to both worlds.
+- Simulation state changes only on the event loop. Command handlers run between ticks and apply each command to both worlds.
 - Database writes are batched every 5 s in a separate task. A database outage must not stop the simulation.
 - A slow WebSocket client gets only the latest snapshot; old ones are dropped.
 - Run one Uvicorn worker, otherwise each worker has its own simulation.
@@ -233,45 +233,13 @@ P(phase) = sum over eligible lanes l in the phase of s(l) * w(l)
 ### 8.4 Decision rules, in priority order
 
 1. **Preemption:** an active ambulance request selects its phase. Minimum green is skipped; yellow and all-red are not.
-2. **Starvation:** a phase with demand that has waited 90 s or more goes next (longest wait first) once minimum green is met.
-3. **Minimum green:** hold until 10 s.
-4. **Maximum green:** at 40 s, switch if another phase has eligible demand.
-5. **Max-Pressure:** every 5 s, pick the highest pressure. Ties keep the current phase.
+2. **Minimum green:** hold until 10 s.
+3. **Starvation:** a phase with demand that has waited 120 s or more goes next (longest wait first).
+4. **Maximum green:** at 60 s, switch to the highest-pressure other phase if one has eligible demand.
+5. **Max-Pressure:** every 5 s, pick the highest pressure among phases with demand. The current phase gets a bonus of 10 (`switch_margin`), and ties keep it.
 6. **Nothing eligible:** keep the current phase.
 
-```python
-def choose_phase(j: Junction, now: int) -> tuple[str, str]:
-    """Returns (phase_id, reason). Runs every tick while the signal is GREEN."""
-    if j.preempt:                                   # oldest request first
-        return j.preempt[0].phase_id, "EMERGENCY"
-
-    if j.green_elapsed < j.min_green:
-        return j.current, "MIN_GREEN"
-
-    others = [p for p in j.phases if p.id != j.current and p.eligible_lanes()]
-
-    overdue = [p for p in others if now - p.last_green_end >= j.max_wait]
-    if overdue:
-        return min(overdue, key=lambda p: p.last_green_end).id, "STARVATION"
-
-    if others and j.green_elapsed >= j.max_green:
-        return max(others, key=pressure).id, "MAX_GREEN"
-
-    if now % j.decision_interval:
-        return j.current, "HOLD"
-
-    candidates = [p for p in j.phases if p.eligible_lanes()]
-    if not candidates:
-        return j.current, "NO_DEMAND"
-
-    best = max(candidates, key=lambda p: (pressure(p), p.id == j.current))
-    return best.id, "MAX_PRESSURE"
-
-
-def pressure(p: Phase) -> float:
-    return sum(l.saturation * (l.queue - sum(r * n.queue for n, r in l.downstream))
-               for l in p.eligible_lanes())
-```
+The code of record is `backend/app/simulation/max_pressure.py`; the values are in `backend/app/core/config.py`.
 
 ### 8.5 Ambulance priority
 
@@ -322,9 +290,8 @@ erDiagram
         uuid run_id
         int tick
         string mode
-        string junction_id
         int total_queue
-        int cleared
+        int finished
         float mean_delay_s
     }
     EVENT {
@@ -344,7 +311,8 @@ erDiagram
 | POST | /api/sim/start | none |
 | POST | /api/sim/pause | none |
 | POST | /api/sim/reset | `{"seed": 42}` |
-| POST | /api/chaos/rush-hour | `{"direction": "EB", "duration_s": 120}` |
+| POST | /api/sim/speed | `{"speed": 1}` (1, 2 or 4; changes playback only) |
+| POST | /api/chaos/rush-hour | `{"direction": "EB", "duration_s": 120}` (EB, WB, NB or SB; the fixed timer has a rush plan for EB only) |
 | POST | /api/chaos/block-junction | `{"junction_id": "J5", "direction": "EB", "duration_s": 120}` |
 | POST | /api/chaos/ambulance | `{"entry": "W2", "exit": "E2"}` |
 | GET | /api/metrics/history | query: `run_id`, `from_tick` |
@@ -361,7 +329,10 @@ Commands return `202`; bad input returns `422`. "Block junction" means that junc
   "run_id": "uuid",
   "world": "adaptive",
   "junctions": [{"id": "J1", "phase": "EW_TL", "signal": "GREEN",
-                 "elapsed_s": 15, "reason": "MAX_PRESSURE"}],
+                 "elapsed_s": 15, "reason": "MAX_PRESSURE",
+                 "phases": [{"phase": "EW_TL", "queue": 6, "pressure": 4.5,
+                             "waiting_s": 0, "held": false}],
+                 "log": []}],
   "lanes": [{"id": "J4_J5_TL", "queue": 6, "occupancy": 0.27, "blocked": false}],
   "vehicles": [{"id": 481, "type": "car", "lane": "J4_J5_TL",
                 "pos_m": 84.0, "state": "moving"}],
@@ -370,21 +341,22 @@ Commands return `202`; bad input returns `422`. "Block junction" means that junc
 }
 ```
 
-Metric zeros are placeholders for the shape only.
+Metric zeros are placeholders for the shape only. `log` holds the last five phase switches of a junction (`tick`, `from_phase`, `to_phase`, `reason`, `phases`), newest first; it is empty for the fixed timer, whose `pressure` is `null`.
 
 ## 12. 3D frontend
 
-- **Camera:** angled OrbitControls framing all 9 junctions, with limited tilt and zoom, click a junction to focus it, and a reset-view button.
-- **Road:** flat planes, thin boxes for lane markings and stop lines. Traffic drives on the **left**.
-- **Cars:** two boxes and four cylinders, drawn with InstancedMesh.
-- **Ambulance:** white box, red stripe, alternating red and blue beacons.
-- **Signals:** pole and housing with three emissive spheres per approach (36 approaches), plus a separate right-turn arrow. Use instancing for poles and lamps.
-- **Spillback:** pulsing translucent red plane on blocked lanes.
-- **Motion:** render one tick behind and interpolate between the last two snapshots by vehicle id. Turns follow a curve inside the junction.
-- **HUD:** mode toggle (Adaptive / Fixed / Compare), controls, live delay and throughput chart, decision log showing each phase reason.
-- **Low graphics:** no textures, no shadows, capped pixel ratio. Compare mode shows two views and can be turned off on weak machines.
-- **Connection:** auto-reconnect with backoff and a visible "disconnected" badge.
-- **Target:** 45+ FPS with 800 vehicles on an integrated GPU. Measure it before quoting it.
+- **Layout:** third-person street view (about 73% of the width) and a side panel.
+- **Camera:** behind the traffic approaching one junction (J5 eastbound by default). Flies to any junction and direction; limited drag and zoom.
+- **Side panel:** run controls, mode toggle, chaos buttons, delay comparison, clickable top-down grid map (signals, queue bars, camera), junction and direction selectors, FPS.
+- **Decision panel:** over the street view, top left. Phase, reason, waiting cars and pressure per phase, and the last five switches of the watched junction.
+- **Delay chart:** plain SVG under the comparison, one point every 5 ticks, last 1200 ticks.
+- **Road:** three painted lanes per direction, raised median, dashed dividers, double centre lines, zebra crossings, black-and-yellow kerbs. Traffic drives on the **left**. The through/left queue is spread over two painted lanes.
+- **Signals:** overhead gantries with three-lamp heads for through and right turn, junction name boards, coloured light on the road.
+- **Vehicles:** instanced procedural sedans, hatchbacks, auto-rickshaws, buses and ambulances. Autos and buses are looks only.
+- **Spacing:** drawn positions are pushed back so vehicles never overlap in a lane, and never reverse.
+- **Atmosphere:** dusk sky dome, fog, lit buildings, trees, streetlights. No shadows, no bloom, no downloaded assets.
+- **Spillback:** glowing strip at kerb and crossing of full lanes; barricade where a junction is blocked.
+- **Target:** 45+ FPS on an integrated GPU. Measure it before quoting it.
 
 ## 13. Testing
 
@@ -401,7 +373,11 @@ Metric zeros are placeholders for the shape only.
 | test_determinism | Same seed gives same vehicles and same results |
 | test_conservation | Generated = backlog + in network + finished |
 | test_metrics, test_api | Formulas, validation, commands applied to both worlds |
+| test_explain | Queue and pressure per phase, decision log, reading changes nothing |
+| history.test.ts | Chart sampling, length limit, restart |
 | coordinates.test.ts | Lane position maps to correct left-hand side |
+| layout.test.ts | Vehicles never overlap or reverse |
+| motion.test.ts | Interpolation never reverses and crosses junctions without jumps |
 
 ## 14. Roadmap
 
@@ -449,8 +425,9 @@ These commands work once the code from the phases above exists.
 | TICK_SECONDS | 1 |
 | SIM_SPEED | 1.0 |
 | DECISION_INTERVAL_S | 5 |
-| MIN_GREEN_S / MAX_GREEN_S | 10 / 40 |
-| MAX_WAIT_S | 90 (trigger; guaranteed limit 150) |
+| MIN_GREEN_S / MAX_GREEN_S | 10 / 60 |
+| MAX_WAIT_S | 120 (trigger; 150 is a target, not a guarantee) |
+| SWITCH_MARGIN | 10.0 |
 | YELLOW_S / ALL_RED_S | 3 / 2 |
 | BLOCK_AT / CLEAR_AT | 0.85 / 0.70 |
 | SATURATION_VPS | 0.5 |
