@@ -124,6 +124,8 @@ class LiveSimulation:
                 "signal": signal.state,
                 "elapsed_s": max(signal.elapsed, 0),
                 "reason": reasons.get(junction_id, "") if reasons is not None else "SCHEDULE",
+                "phases": self._phases(world, junction_id),
+                "log": list(getattr(world.controller, "log", {}).get(junction_id, [])),
             })
         lanes, vehicles = [], []
         for lane_id, lane in world.network.lanes.items():
@@ -154,6 +156,19 @@ class LiveSimulation:
                     "junction_id": self.block[0], "direction": self.block[1], "s_left": self.block[2] - self.tick},
             },
         }
+
+    def _phases(self, world, junction_id):
+        junction = world.network.junctions[junction_id]
+        if hasattr(world.controller, "explain"):
+            return world.controller.explain(junction, self.tick)
+        # The fixed timer looks at no traffic; only the queues are worth showing.
+        return [{
+            "phase": phase,
+            "queue": sum(len(world.network.lanes[i].queue) for i in lane_ids),
+            "pressure": None,
+            "waiting_s": 0,
+            "held": False,
+        } for phase, lane_ids in junction.phases.items()]
 
     def _vehicle(self, vehicle, lane, position, state):
         following = vehicle.route_index + 1

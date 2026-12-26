@@ -1,3 +1,5 @@
+from collections import deque
+
 from app.simulation.preemption import Preemption
 
 _LEFT = {"E": "N", "N": "W", "W": "S", "S": "E"}
@@ -10,6 +12,7 @@ class MaxPressure:
         self.cfg = cfg
         self.override = False
         self.reasons = {}
+        self.log = {}
 
     def attach(self, world):
         self.world = world
@@ -62,7 +65,34 @@ class MaxPressure:
             total += self.cfg.saturation_vps * (len(lanes[lane_id].queue) - out)
         return round(total, 6)
 
+    def explain(self, junction, t):
+        """What the controller sees for each phase. Reading this changes nothing."""
+        rows = []
+        for phase, lane_ids in junction.phases.items():
+            queue = sum(len(self.world.network.lanes[i].queue) for i in lane_ids)
+            since = self.waiting_since.get((junction.id, phase))
+            rows.append({
+                "phase": phase,
+                "queue": queue,
+                "pressure": round(self._pressure(junction, phase), 1),
+                "waiting_s": 0 if since is None else t - since,
+                "held": queue > 0 and not self._eligible(junction, phase),
+            })
+        return rows
+
     def requested_phase(self, junction, signal, t):
+        chosen = self._choose(junction, signal, t)
+        if signal.state == "GREEN" and chosen != signal.phase:
+            self.log.setdefault(junction.id, deque(maxlen=5)).appendleft({
+                "tick": t,
+                "from_phase": signal.phase,
+                "to_phase": chosen,
+                "reason": self.reasons[junction.id],
+                "phases": self.explain(junction, t),
+            })
+        return chosen
+
+    def _choose(self, junction, signal, t):
         cfg = self.cfg
         self.override = False
         current = signal.phase
