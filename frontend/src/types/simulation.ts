@@ -62,6 +62,7 @@ export interface Snapshot {
   tick: number;
   run_id: string;
   running: boolean;
+  speed: number;
   world: WorldName;
   junctions: JunctionState[];
   lanes: LaneState[];
@@ -69,6 +70,7 @@ export interface Snapshot {
   metrics: Record<WorldName, WorldMetrics>;
   events: {
     rush_hour_s_left: number;
+    rush_hour_direction: "EB" | "WB" | "NB" | "SB";
     block: { junction_id: string; direction: "EB" | "WB" | "NB" | "SB"; s_left: number } | null;
   };
 }

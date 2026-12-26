@@ -11,7 +11,7 @@ import {
   PointLight,
   SphereGeometry,
 } from "three";
-import { useSnapshot } from "../../store/simStore";
+import { useSignals } from "../../store/simStore";
 import type { JunctionState, Side } from "../../types/simulation";
 import {
   HEADING,
@@ -85,7 +85,7 @@ function structure(focus: number, side: Side) {
 }
 
 export default function Gantries({ focus, side }: { focus: number; side: Side }) {
-  const snapshot = useSnapshot();
+  const signals = useSignals();
   const lenses = useRef<InstancedMesh>(null);
   const halos = useRef<InstancedMesh>(null);
   const pools = useRef<InstancedMesh>(null);
@@ -149,7 +149,7 @@ export default function Gantries({ focus, side }: { focus: number; side: Side })
   }, [focus, side]);
 
   useLayoutEffect(() => {
-    const states = new Map<string, JunctionState>(snapshot?.junctions.map((j) => [j.id, j]));
+    const states = new Map<string, JunctionState>(signals?.map((j) => [j.id, j]));
     const color = new Color();
     APPROACHES.forEach((a, i) => {
       const state = states.get(a.junction);
@@ -169,11 +169,11 @@ export default function Gantries({ focus, side }: { focus: number; side: Side })
     [lenses, halos, pools].forEach((mesh) => {
       if (mesh.current!.instanceColor) mesh.current!.instanceColor.needsUpdate = true;
     });
-  }, [snapshot]);
+  }, [signals]);
 
   // Real coloured light only at the watched junction: four lights, whatever the grid size.
   useFrame(() => {
-    const state = snapshot?.junctions.find((j) => j.id === `J${focus + 1}`);
+    const state = signals?.find((j) => j.id === `J${focus + 1}`);
     APPROACHES.filter((a) => a.index === focus).forEach((a, i) => {
       const light = lights.current[i];
       if (!light) return;

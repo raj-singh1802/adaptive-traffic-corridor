@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Snapshot } from "../types/simulation";
+import type { JunctionState, Snapshot } from "../types/simulation";
 
 export interface Frames {
   previous: Snapshot | null;
@@ -18,6 +18,9 @@ export function pushSnapshot(snapshot: Snapshot, now: number): void {
   const current = frames.current;
   const sameStream =
     current !== null && current.run_id === snapshot.run_id && current.world === snapshot.world;
+
+  // A new playback speed changes the gap between ticks at once.
+  if (current?.speed !== snapshot.speed) frames.intervalMs = 1000 / snapshot.speed;
 
   if (!sameStream || snapshot.tick < current.tick) {
     frames.previous = null;
@@ -44,4 +47,12 @@ function subscribe(listener: () => void) {
 /** Latest snapshot, for React components that change once per tick. */
 export function useSnapshot(): Snapshot | null {
   return useSyncExternalStore(subscribe, () => latest);
+}
+
+/**
+ * Signal states one tick behind, matching the vehicles, which are drawn moving from the
+ * previous tick to the current one. So cars start to move as the light turns green.
+ */
+export function useSignals(): JunctionState[] | undefined {
+  return useSyncExternalStore(subscribe, () => (frames.previous ?? frames.current)?.junctions);
 }

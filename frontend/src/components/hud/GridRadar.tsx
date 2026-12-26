@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useSnapshot } from "../../store/simStore";
+import { useSignals, useSnapshot } from "../../store/simStore";
 import type { JunctionState, Network, Side } from "../../types/simulation";
 import { EXTENT, HEADING, angleOf, buildGeometry, junctionCentre, offsetPoint, type Point } from "../../utils/coordinates";
 
@@ -19,6 +19,7 @@ interface Props {
 export default function GridRadar({ network, junction, side, onSelect }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const snapshot = useSnapshot();
+  const signals = useSignals();
 
   useEffect(() => {
     const c = canvas.current!.getContext("2d")!;
@@ -50,7 +51,7 @@ export default function GridRadar({ network, junction, side, onSelect }: Props) 
       line(stop, tail, state.blocked ? "#ff3b3b" : full > 0.5 ? "#ffb300" : "#4cc2ff", 5);
     }
 
-    const states = new Map<string, JunctionState>(snapshot?.junctions.map((j) => [j.id, j]));
+    const states = new Map<string, JunctionState>(signals?.map((j) => [j.id, j]));
     for (let index = 0; index < 9; index++) {
       const centre = junctionCentre(Math.floor(index / 3), index % 3);
       const [x, y] = toCanvas(centre);
@@ -92,7 +93,7 @@ export default function GridRadar({ network, junction, side, onSelect }: Props) 
     c.moveTo(ex, ey);
     c.arc(ex, ey, 62, angle - 0.5, angle + 0.5);
     c.fill();
-  }, [snapshot, network, junction, side]);
+  }, [snapshot, signals, network, junction, side]);
 
   return (
     <canvas

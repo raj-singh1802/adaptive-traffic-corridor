@@ -59,6 +59,8 @@ export default function Panel({ network, view, onView, world, onWorld, connected
   const lineNumber = view.side === "W" || view.side === "E" ? Math.floor(view.junction / 3) + 1 : (view.junction % 3) + 1;
   const rush = snapshot?.events.rush_hour_s_left ?? 0;
   const block = snapshot?.events.block;
+  const rushDirection = snapshot?.events.rush_hour_direction ?? "EB";
+  const heading = SIDES.find((s) => s.side === view.side)!.label.toLowerCase();
 
   return (
     <aside className="panel">
@@ -76,6 +78,17 @@ export default function Panel({ network, view, onView, world, onWorld, connected
         <button onClick={() => send("sim/reset", { seed: 42 })}>Reset</button>
       </div>
       <div className="row">
+        {[1, 2, 4].map((speed) => (
+          <button
+            key={speed}
+            className={snapshot?.speed === speed ? "active small" : "small"}
+            onClick={() => send("sim/speed", { speed })}
+          >
+            {speed}x speed
+          </button>
+        ))}
+      </div>
+      <div className="row">
         {(["adaptive", "fixed"] as WorldName[]).map((option) => (
           <button key={option} className={world === option ? "active" : ""} onClick={() => onWorld(option)}>
             {option === "adaptive" ? "Max-Pressure" : "Fixed timer"}
@@ -85,9 +98,12 @@ export default function Panel({ network, view, onView, world, onWorld, connected
 
       <section>
         <h2>Chaos</h2>
-        <button className="chaos" onClick={() => send("chaos/rush-hour", { direction: "EB", duration_s: 180 })}>
-          Rush-hour surge, eastbound {rush > 0 && <em>{rush} s</em>}
+        <button className="chaos" onClick={() => send("chaos/rush-hour", { direction: DIRECTION[view.side], duration_s: 180 })}>
+          Rush-hour surge, {heading} {rush > 0 && <em>{rushDirection} · {rush} s</em>}
         </button>
+        {rush > 0 && rushDirection !== "EB" && (
+          <p className="verdict">The fixed timer has a tuned rush plan for eastbound only.</p>
+        )}
         <button className="chaos" onClick={() => send("chaos/block-junction", { junction_id: name, direction: DIRECTION[view.side], duration_s: 120 })}>
           Block {name} {block && <em>{block.junction_id} · {block.s_left} s</em>}
         </button>
