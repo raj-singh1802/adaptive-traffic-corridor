@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { JunctionState, Snapshot } from "../types/simulation";
+import { addPoint, type DelayPoint } from "../utils/history";
 
 export interface Frames {
   previous: Snapshot | null;
@@ -12,6 +13,8 @@ export interface Frames {
 export const frames: Frames = { previous: null, current: null, receivedAt: 0, intervalMs: 1000 };
 
 let latest: Snapshot | null = null;
+let history: DelayPoint[] = [];
+let historyRun = "";
 const listeners = new Set<() => void>();
 
 export function pushSnapshot(snapshot: Snapshot, now: number): void {
@@ -33,6 +36,15 @@ export function pushSnapshot(snapshot: Snapshot, now: number): void {
     frames.receivedAt = now;
   }
   frames.current = snapshot;
+  if (snapshot.run_id !== historyRun) {
+    historyRun = snapshot.run_id;
+    history = [];
+  }
+  history = addPoint(history, {
+    tick: snapshot.tick,
+    adaptive: snapshot.metrics.adaptive.mean_delay_s,
+    fixed: snapshot.metrics.fixed.mean_delay_s,
+  });
   latest = snapshot;
   listeners.forEach((listener) => listener());
 }
@@ -55,4 +67,8 @@ export function useSnapshot(): Snapshot | null {
  */
 export function useSignals(): JunctionState[] | undefined {
   return useSyncExternalStore(subscribe, () => (frames.previous ?? frames.current)?.junctions);
+}
+
+export function useDelayHistory(): DelayPoint[] {
+  return useSyncExternalStore(subscribe, () => history);
 }

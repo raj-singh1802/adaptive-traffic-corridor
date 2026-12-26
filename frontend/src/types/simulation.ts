@@ -25,12 +25,32 @@ export interface Network {
   lanes: NetworkLane[];
 }
 
+export interface PhaseInfo {
+  phase: Phase;
+  queue: number;
+  /** null under the fixed timer, which does not look at traffic */
+  pressure: number | null;
+  waiting_s: number;
+  /** vehicles are waiting but the road ahead is full */
+  held: boolean;
+}
+
+export interface Decision {
+  tick: number;
+  from_phase: Phase;
+  to_phase: Phase;
+  reason: string;
+  phases: PhaseInfo[];
+}
+
 export interface JunctionState {
   id: string;
   phase: Phase;
   signal: SignalState;
   elapsed_s: number;
   reason: string;
+  phases: PhaseInfo[];
+  log: Decision[];
 }
 
 export interface LaneState {

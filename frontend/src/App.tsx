@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchNetwork } from "./api";
+import DecisionPanel from "./components/hud/DecisionPanel";
 import Panel from "./components/hud/Panel";
 import type { View } from "./components/scene/CameraRig";
 import TrafficScene from "./components/scene/TrafficScene";
@@ -27,7 +28,10 @@ export default function App() {
 
   return (
     <div className="layout">
-      <main>{network && <TrafficScene network={network} view={view} />}</main>
+      <main>
+        {network && <TrafficScene network={network} view={view} />}
+        <DecisionPanel junction={view.junction} />
+      </main>
       <Panel network={network} view={view} onView={look} world={world} onWorld={setWorld} connected={connected} />
     </div>
   );

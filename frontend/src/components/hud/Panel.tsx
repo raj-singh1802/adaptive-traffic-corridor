@@ -3,6 +3,7 @@ import { command } from "../../api";
 import { useSnapshot } from "../../store/simStore";
 import type { Network, Side, Snapshot, WorldName } from "../../types/simulation";
 import type { View } from "../scene/CameraRig";
+import DelayChart from "./DelayChart";
 import GridRadar from "./GridRadar";
 
 const SIDES: { side: Side; label: string }[] = [
@@ -34,6 +35,7 @@ function Comparison({ snapshot }: { snapshot: Snapshot | null }) {
           ? "Warming up: early numbers swing a lot"
           : `Max-Pressure is ${Math.abs(change)}% ${change >= 0 ? "lower" : "higher"} than the fixed timer`}
       </p>
+      <DelayChart />
     </section>
   );
 }
