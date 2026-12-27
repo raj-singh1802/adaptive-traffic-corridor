@@ -78,8 +78,8 @@ export default function DecisionPanel({ junction }: { junction: number }) {
           {state.log.length > 0 && (
             <>
               <p className="muted">
-                Pressure is waiting cars minus cars already on the road ahead. The green phase gets a bonus of 10, so the
-                light does not flip back and forth.
+                Pressure = (cars waiting − cars expected ahead) ÷ 2. A green usually stays until its own queue clears or
+                a time limit is reached. Pressure then picks who goes next. Log times are in seconds.
               </p>
               <ul>
                 {state.log.map((entry) => (

@@ -1,6 +1,8 @@
 import type { Network, WorldName } from "./types/simulation";
 
-export const API_URL: string = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+// In development the API runs on port 8000. A production build is served by the API itself.
+export const API_URL: string =
+  import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? "http://localhost:8000" : window.location.origin);
 
 export function socketUrl(world: WorldName): string {
   return `${API_URL.replace(/^http/, "ws")}/ws/simulation?world=${world}`;
