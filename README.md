@@ -3,7 +3,7 @@
 A 3x3 grid of signalised junctions in 3D, where a Max-Pressure controller picks each green from the
 live queues. A tuned fixed timer runs beside it on the same traffic, so the two can be compared.
 
-**Live demo:** DEMO_URL
+**Live demo:** [DEMO_URL](https://adaptive-traffic-corridor-jo47.onrender.com/)
 
 The demo runs on a free server. The first visit can take about a minute while it wakes up. There is
 one shared simulation, so other visitors see and can change what you do.
