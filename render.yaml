@@ -1,0 +1,14 @@
+# Render Blueprint: one free web service, no external database.
+services:
+  - type: web
+    runtime: docker
+    name: adaptive-traffic-corridor
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: ./
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: DATABASE_URL
+        value: sqlite+aiosqlite:////tmp/traffic.db

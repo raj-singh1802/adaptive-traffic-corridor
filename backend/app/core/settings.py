@@ -12,5 +12,6 @@ class Settings:
     cors_origins: str = _env("CORS_ORIGINS", "http://localhost:5173")
     sim_speed: float = field(default_factory=lambda: float(os.getenv("SIM_SPEED", "1.0")))
     seed: int = field(default_factory=lambda: int(os.getenv("SEED", "42")))
+    static_dir: str = _env("STATIC_DIR", "")
     metrics_every_ticks: int = 5
     flush_every_s: float = 5.0

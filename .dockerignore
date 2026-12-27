@@ -1,0 +1,13 @@
+# Only backend/ and frontend/ sources are needed to build the image.
+.git
+venv
+.venv
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+.env
+.env.*
+Current plan
+docs
+backend/tests
