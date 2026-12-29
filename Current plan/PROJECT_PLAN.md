@@ -43,7 +43,7 @@ This file is the single source of truth. Any change to behaviour is made here fi
 | Storage | PostgreSQL, SQLAlchemy 2 async, asyncpg | Run history and benchmarks |
 | Frontend | React, TypeScript, Vite | Typed UI |
 | 3D | Three.js, @react-three/fiber, @react-three/drei | Procedural low-poly meshes, instancing |
-| UI and charts | Tailwind CSS, Recharts | Quick HUD and live graphs |
+| UI and charts | Plain CSS, hand-written SVG chart | No extra dependencies |
 | Tests | pytest, pytest-asyncio, Vitest | Engine and coordinate maths |
 | Infra | Docker, Docker Compose | One-command start |
 
@@ -404,21 +404,29 @@ Each phase ends with a working, committed result. Do not start the next one unti
 - [ ] ambulance and spillback overlay
 - Exit: R10 checklist passes
 
-**Phase 5: HUD and release**
-- [ ] controls, charts, decision log, compare mode
-- [ ] README, demo video, final benchmarks, fresh-clone test
-- Exit: R1 to R13 all verified
+**Phase 5: HUD**
+- [ ] controls, delay chart, decision panel
+- Exit: the panel and chart work in both modes
+
+**Phase 6: Deploy and release**
+- [ ] one container for page and API, free Render deployment
+- [ ] README, demo video, fresh-clone test
+- Exit: the public link runs the simulation
+
+**Phase 7: Camera input for one junction**
+- [ ] count vehicles per approach from recorded footage; feed them as arrivals to one junction, the other eight stay simulated
+- [ ] measure counting accuracy against a manual count
+- Exit: measured accuracy is documented; no delay gain is claimed without a benchmark
 
 ## 15. Running and configuration
 
 ```bash
-cp .env.example .env
-docker compose up --build     # UI :5173, API :8000/docs
-cd backend && pytest
-python scripts/benchmark.py --seeds 30
+docker compose up -d --build   # app and API on :8000
+cd frontend && npm run dev     # development UI on :5173
+cd backend && python -m pytest -q
 ```
 
-These commands work once the code from the phases above exists.
+Deployment: the root `Dockerfile` builds one image; `render.yaml` runs it on Render's free plan with a temporary SQLite database. `STATIC_DIR` points at the built frontend.
 
 | Setting | Default |
 |---|---|
@@ -436,7 +444,7 @@ These commands work once the code from the phases above exists.
 | GRIDLOCK_AFTER_S | 60 |
 | SEED | 42 |
 | DATABASE_URL | postgresql+asyncpg://traffic:traffic@db:5432/traffic |
-| VITE_API_URL | http://localhost:8000 |
+| VITE_API_URL | dev: http://localhost:8000; built app: its own address |
 
 ## 16. Demo and interview notes
 
